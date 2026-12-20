@@ -22,7 +22,7 @@ android {
         targetSdk libs.versions.targetSdk.get().toInteger()
         versionCode 594
         versionName "5.9.4"
-        manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('https://github.com/FongMi/Release/releases/download/module/catalog.json')
+        manifestPlaceholders.runtimeCatalog = providers.gradleProperty('tvRuntimeCatalog').getOrElse('https://gitee.com/cyh92/ok-tv/releases/download/module/catalog.json')
         buildConfigField "String", "OPEN_ID", "\"${localProps.getProperty('openid', '')}\""
         buildConfigField "String", "GITEE_Token", "\"${localProps.getProperty('gitee_token', '')}\""
         javaCompileOptions {
@@ -108,6 +108,24 @@ androidComponents.onVariants(androidComponents.selector().withBuildType('release
 }
 
 AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
+
+// MPV 运行时模块加载前会校验宿主 APK 内 lib/<abi>/libc++_shared.so 的 sha256（RuntimeModule.verifyHostLibrary），
+// 本分支不依赖 lib-mpvplayer 的 Java 层，只从本地 aar 中取出该 .so 打进 APK。
+def mpvPlayerAar = file('libs/lib-mpvplayer-release.aar')
+if (mpvPlayerAar.isFile()) {
+    def runtimeCppLibs = layout.buildDirectory.dir('generated/runtimeCpp/jniLibs')
+    def extractRuntimeCpp = tasks.register('extractRuntimeCpp', Copy) {
+        from zipTree(mpvPlayerAar)
+        include 'jni/arm64-v8a/libc++_shared.so', 'jni/armeabi-v7a/libc++_shared.so'
+        eachFile { details -> details.path = details.path.replaceFirst('^jni/', '') }
+        includeEmptyDirs = false
+        into runtimeCppLibs
+    }
+    android.sourceSets.main.jniLibs.srcDir(runtimeCppLibs.get().asFile)
+    tasks.configureEach { task ->
+        if (task.name.startsWith('merge') && (task.name.contains('JniLib') || task.name.endsWith('NativeLibs'))) task.dependsOn(extractRuntimeCpp)
+    }
+}
 
 dependencies {
     implementation files('libs/hook-release.aar', 'libs/tvbus-release.aar')

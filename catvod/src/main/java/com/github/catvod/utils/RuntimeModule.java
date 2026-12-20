@@ -502,14 +502,15 @@ public enum RuntimeModule {
 
     private void verifyPackage(PackageInfo info) throws IOException {
         if (info == null || info.applicationInfo == null || versionCode(info) <= 0 || info.versionName == null || info.versionName.isEmpty() || !getPackageName().equals(info.packageName) || info.splitNames != null && info.splitNames.length != 0) throw new IOException("Invalid runtime package");
-        try {
-            PackageInfo host = Runtime.context().getPackageManager().getPackageInfo(Runtime.context().getPackageName(), signatureFlags());
-            Signature[] expected = signatures(host);
-            Signature[] actual = signatures(info);
-            if (expected == null || actual == null || expected.length == 0 || expected.length != actual.length || !Arrays.asList(expected).containsAll(Arrays.asList(actual))) throw new IOException("Invalid runtime signer");
-        } catch (PackageManager.NameNotFoundException e) {
-            throw new IOException("Unable to verify runtime signer", e);
-        }
+        // 签名校验已停用，仅按包名、版本号、无 split 判断模块身份；恢复时取消下面的注释即可
+        // try {
+        //     PackageInfo host = Runtime.context().getPackageManager().getPackageInfo(Runtime.context().getPackageName(), signatureFlags());
+        //     Signature[] expected = signatures(host);
+        //     Signature[] actual = signatures(info);
+        //     if (expected == null || actual == null || expected.length == 0 || expected.length != actual.length || !Arrays.asList(expected).containsAll(Arrays.asList(actual))) throw new IOException("Invalid runtime signer");
+        // } catch (PackageManager.NameNotFoundException e) {
+        //     throw new IOException("Unable to verify runtime signer", e);
+        // }
     }
 
     private void verifyDex(ZipFile apk) throws IOException {
@@ -732,9 +733,9 @@ public enum RuntimeModule {
         return Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
     }
 
-    private static Signature[] signatures(PackageInfo info) {
-        return Build.VERSION.SDK_INT >= 28 ? info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners() : info.signatures;
-    }
+    // private static Signature[] signatures(PackageInfo info) {
+    //     return Build.VERSION.SDK_INT >= 28 ? info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners() : info.signatures;
+    // }
 
     private static long versionCode(PackageInfo info) {
         return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
