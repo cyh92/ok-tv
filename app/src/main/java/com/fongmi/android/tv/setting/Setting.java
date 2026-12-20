@@ -90,7 +90,7 @@ public class Setting {
     }
 
     public static int getSiteMode() {
-        return Math.clamp(Prefers.getInt("site_mode"), MIN_SITE_MODE, MAX_SITE_MODE);
+        return Math.clamp(Prefers.getInt("site_mode",MAX_SITE_MODE), MIN_SITE_MODE, MAX_SITE_MODE);
     }
 
     public static void putSiteMode(int mode) {
@@ -135,5 +135,43 @@ public class Setting {
 
     public static void putZhuyin(boolean zhuyin) {
         Prefers.put("zhuyin", zhuyin);
+    }
+
+
+    //首页最近观看显示/隐藏
+    public static boolean isHomeHistory() {
+        return Prefers.getBoolean("home_history", false);
+    }
+    public static void putHomeHistory(boolean show) {
+        Prefers.put("home_history", show);
+    }
+
+    //开机自启动
+    public static boolean isAutoStart() {
+        return Prefers.getBoolean("auto_start", false);
+    }
+    public static void putAutoStart(boolean start) {
+        Prefers.put("auto_start", start);
+    }
+    //首页UI风格
+    public static void putHomeUI(int key) {
+        Prefers.put("home_ui", key);
+    }
+    public static int getHomeUI() {
+        return Prefers.getInt("home_ui", 0);
+    }
+    //公告滚动文字
+    public static void putNotice(String text) {
+        Prefers.put("notice_text", text);
+    }
+    public static String getNotice() {
+        return Prefers.getString("notice_text");
+    }
+    //公告开关
+    public static void putNoticeSwitch(boolean o) {
+        Prefers.put("notice_switch", o);
+    }
+    public static boolean getNoticeSwitch() {
+        return Prefers.getBoolean("notice_switch", false);
     }
 }

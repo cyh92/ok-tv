@@ -21,6 +21,10 @@ public class RefreshEvent {
         EventBus.getDefault().post(new HomeContentLoaded(siteKey, result));
     }
 
+    public static void notice() {
+        EventBus.getDefault().post(new RefreshEvent(Type.NOTICE));
+    }
+
     public static void category() {
         EventBus.getDefault().post(new RefreshEvent(Type.CATEGORY));
     }
@@ -88,6 +92,6 @@ public class RefreshEvent {
     public record HomeContentLoaded(String siteKey, Result result) {}
 
     public enum Type {
-        HOME, CATEGORY, HISTORY, KEEP, SIZE, THEME, LIVE, DETAIL, PLAYER, SUBTITLE, DANMAKU
+        HOME, NOTICE, VOD, CATEGORY, HISTORY, KEEP, SIZE, THEME, LIVE, DETAIL, PLAYER, SUBTITLE, DANMAKU
     }
 }

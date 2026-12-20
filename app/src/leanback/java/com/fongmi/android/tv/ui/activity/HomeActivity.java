@@ -30,6 +30,7 @@ import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.api.config.WallConfig;
 import com.fongmi.android.tv.api.node.NodeRuntime;
 import com.fongmi.android.tv.bean.Cache;
+import com.fongmi.android.tv.bean.Class;
 import com.fongmi.android.tv.bean.Config;
 import com.fongmi.android.tv.bean.Func;
 import com.fongmi.android.tv.bean.History;
@@ -50,7 +51,9 @@ import com.fongmi.android.tv.playback.ExternalPlayback;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.service.DLNARendererService;
 import com.fongmi.android.tv.service.PlaybackService;
+import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.adapter.BaseDiffCallback;
+import com.fongmi.android.tv.ui.adapter.TypeAdapter;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.custom.CustomRowPresenter;
 import com.fongmi.android.tv.ui.custom.CustomSelector;
@@ -62,6 +65,7 @@ import com.fongmi.android.tv.ui.presenter.HeaderPresenter;
 import com.fongmi.android.tv.ui.presenter.HistoryPresenter;
 import com.fongmi.android.tv.ui.presenter.ProgressPresenter;
 import com.fongmi.android.tv.ui.presenter.VodPresenter;
+import com.fongmi.android.tv.utils.API2018K;
 import com.fongmi.android.tv.utils.Clock;
 import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.KeyUtil;
@@ -80,7 +84,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-public class HomeActivity extends BaseActivity implements CustomTitleView.Listener, VodPresenter.OnClickListener, FuncPresenter.OnClickListener, HistoryPresenter.OnClickListener {
+public class HomeActivity extends BaseActivity implements CustomTitleView.Listener, VodPresenter.OnClickListener, FuncPresenter.OnClickListener, HistoryPresenter.OnClickListener,TypeAdapter.OnClickListener {
 
     private static final String STATE_ACTION_HANDLED = "action_handled";
     private static volatile int instanceCount;
@@ -98,8 +102,11 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     private SiteViewModel mViewModel;
     private Intent pendingAction;
     private boolean actionReady;
+    private TypeAdapter mTypeAdapter;
     private Result mResult;
     private Clock mClock;
+
+    private long mExitTime = 0;//退出响应时间
 
     private Site getHome() {
         return VodConfig.get().getHome();
@@ -144,6 +151,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         mClock = Clock.create(mBinding.clock);
         mBinding.progressLayout.showProgress();
         Updater.get().start(this, false);
+        API2018K.init(null);
         setRecyclerView();
         setViewModel();
         setAdapter();
@@ -161,7 +169,6 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
             }
         });
     }
-
     private void checkAction(Intent intent) {
         if (Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_VIEW.equals(intent.getAction())) {
             ExternalPlayback.open(this, intent, this::loadLive);
@@ -189,6 +196,16 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         selector.addPresenter(ListRow.class, new CustomRowPresenter(16, FocusHighlight.ZOOM_FACTOR_SMALL, HorizontalGridView.FOCUS_SCROLL_ALIGNED), HistoryPresenter.class);
         mBinding.recycler.setAdapter(new ItemBridgeAdapter(mAdapter = new ArrayObjectAdapter(selector)));
         mBinding.recycler.setVerticalSpacing(ResUtil.dp2px(16));
+
+        mBinding.typeRecycler.setHorizontalSpacing(ResUtil.dp2px(16));
+        mBinding.typeRecycler.setRowHeight(android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        mBinding.typeRecycler.setAdapter(mTypeAdapter = new TypeAdapter(this));
+        setHomeUI();
+    }
+    //首页样式
+    private void setHomeUI() {
+        boolean show = Setting.getHomeUI() != 0 && mTypeAdapter.getItemCount() > 0;
+        mBinding.typeRecycler.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void setViewModel() {
@@ -200,6 +217,9 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     private void onResult(Result result) {
         clearRecommendations();
         addVideo(mResult = result);
+        mTypeAdapter.addAll(result.getTypes());
+        if (!result.getTypes().isEmpty()) mBinding.typeRecycler.setSelectedPosition(0);
+        setHomeUI();
         Cache.clear().put(result);
     }
 
@@ -220,6 +240,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         initConfig();
         setTitle();
         setLogo();
+        setNotice();
     }
 
     private void setTitle() {
@@ -329,6 +350,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         items.add(Func.create(R.string.home_search));
         items.add(Func.create(R.string.home_keep));
         items.add(Func.create(R.string.home_push));
+        items.add(Func.create(R.string.home_history));//补加“最近观看”按钮
         items.add(Func.create(R.string.home_setting));
         mFuncAdapter.setItems(items, new BaseDiffCallback<Func>());
     }
@@ -338,13 +360,28 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     }
 
     private void getHistory(boolean renew) {
-        List<History> items = History.get();
         int historyIndex = getHistoryIndex();
         int recommendIndex = getRecommendIndex();
+        if (historyIndex == 0) {
+            if (!Setting.isHomeHistory()) return;
+            int historyStringIndex = recommendIndex - 1;
+//            historyStringIndex = historyStringIndex < 0 ? 0 : historyStringIndex;
+            mAdapter.add(historyStringIndex, R.string.home_history);
+        }
+        if (!Setting.isHomeHistory()) {
+            //在最近观看存在数据时移除“最近观看”标签和观看的视频详情两行
+            mAdapter.removeItems(historyIndex - 1, mHistoryAdapter.size() > 0 ? 2 : 1);
+            return;
+        }
+        List<History> items = History.get();
+        historyIndex = getHistoryIndex();
+        recommendIndex = getRecommendIndex();
         boolean exist = recommendIndex - historyIndex == 2;
-        if (renew) mHistoryAdapter = new ArrayObjectAdapter(mPresenter = new HistoryPresenter(this));
+        if (renew)
+            mHistoryAdapter = new ArrayObjectAdapter(mPresenter = new HistoryPresenter(this));
         if ((items.isEmpty() && exist) || (renew && exist)) mAdapter.removeItems(historyIndex, 1);
-        if ((!items.isEmpty() && !exist) || (renew && exist)) mAdapter.add(historyIndex, new ListRow(mHistoryAdapter));
+        if ((!items.isEmpty() && !exist) || (renew && exist))
+            mAdapter.add(historyIndex, new ListRow(mHistoryAdapter));
         mHistoryAdapter.setItems(items, new BaseDiffCallback<History>());
     }
 
@@ -372,6 +409,13 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         ImgUtil.logo(mBinding.logo);
     }
 
+    private void setNotice() {
+        String text = Setting.getNotice();
+        boolean show = Setting.getNoticeSwitch() && !TextUtils.isEmpty(text);
+        mBinding.notice.setText(text);
+        mBinding.notice.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onConfigEvent(ConfigEvent event) {
         switch (event.type()) {
@@ -395,6 +439,10 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
             case HOME:
                 getVideo();
                 setTitle();
+                setHomeUI();
+                break;
+            case NOTICE:
+                setNotice();
                 break;
             case HISTORY:
                 getHistory();
@@ -451,6 +499,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         else if (item.getResId() == R.string.home_keep) KeepActivity.start(this);
         else if (item.getResId() == R.string.home_push) LocalConnectDialog.show(this, "push");
         else if (item.getResId() == R.string.home_search) SearchActivity.start(this);
+        else if (item.getResId() == R.string.home_history) HistoryActivity.start(this);//补加“最近观看”按钮
         else if (item.getResId() == R.string.home_setting) SettingActivity.start(this);
     }
 
@@ -507,9 +556,30 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (KeyUtil.isMenuKey(event)) showDialog();
         if (KeyUtil.isActionDown(event) & KeyUtil.isDownKey(event) && getCurrentFocus() == mBinding.title) return mBinding.recycler.getChildAt(0).requestFocus();
+
+        if (KeyUtil.isActionDown(event) && KeyUtil.isDigitKey(event))LiveActivity.start(this);//主页面按任意数字键进入直播
+        if (KeyUtil.isActionDown(event) & KeyUtil.isUpKey(event) && mBinding.typeRecycler.getVisibility() == View.VISIBLE && mBinding.recycler.getSelectedPosition() == 0) return mBinding.typeRecycler.requestFocus();
+        if (KeyUtil.isActionDown(event) & KeyUtil.isUpKey(event) && mBinding.typeRecycler.hasFocus()) return requestTitleFocus();
+        if (KeyUtil.isActionDown(event) & KeyUtil.isDownKey(event) && mBinding.typeRecycler.hasFocus()) return requestContentFocus();
+        if (KeyUtil.isActionDown(event) & KeyUtil.isDownKey(event) && getCurrentFocus() == mBinding.title) return requestHomeFocus();
         return super.dispatchKeyEvent(event);
     }
 
+    private boolean requestTitleFocus() {
+        mBinding.title.setFocusable(true);
+        return mBinding.title.requestFocus();
+    }
+
+    private boolean requestHomeFocus() {
+        if (mBinding.typeRecycler.getVisibility() == View.VISIBLE) return mBinding.typeRecycler.requestFocus();
+        return requestContentFocus();
+    }
+    private boolean requestContentFocus() {
+        if (mBinding.recycler.getVisibility() != View.VISIBLE || mBinding.recycler.getChildCount() == 0) return false;
+        View child = mBinding.recycler.getFocusedChild();
+        if (child == null) child = mBinding.recycler.getChildAt(0);
+        return child != null && child.requestFocus();
+    }
     @Override
     protected void onResume() {
         super.onResume();
@@ -530,9 +600,15 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
             setHistoryDelete(false);
         } else if (mBinding.recycler.getSelectedPosition() != 0) {
             mBinding.recycler.scrollToPosition(0);
+        } else if (PlaybackService.isRunning()) {
+            moveTaskToBack(true);
         } else {
-            if (PlaybackService.isRunning()) Util.moveToBackground(this);
-            else super.onBackInvoked();
+            if (System.currentTimeMillis() - mExitTime < 2000) {
+                super.onBackInvoked();
+            } else {
+                mExitTime = System.currentTimeMillis();
+                Notify.show("再按一次返回键退出应用");
+            }
         }
     }
 
@@ -554,5 +630,16 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         Source.get().exit();
         Server.get().stop();
         NodeRuntime.get().releaseIfUnused();
+    }
+
+    @Override
+    public void onItemClick(Class item) {
+        if (mResult == null || mResult.getTypes().isEmpty()) return;
+        VodActivity.start(this, getHome().getKey(), mResult, mTypeAdapter.indexOf(item));
+    }
+
+    @Override
+    public void onRefresh(Class item) {
+        onItemClick(item);
     }
 }

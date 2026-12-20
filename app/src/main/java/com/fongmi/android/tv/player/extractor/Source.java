@@ -35,7 +35,7 @@ public class Source {
 
     public Source() {
         thunder = new Thunder();
-        extractors = List.of(new Push(), new Video(), new WebView(), new Strm(), thunder, new TVBus(), new YouTube());
+        extractors = List.of(new Push(), new Video(), new WebView(), new Strm(), thunder, new TVBus(), new YouTube(), new Ku9());
     }
 
     public static Source get() {

@@ -30,7 +30,7 @@ public final class ExoPlayerEngine implements PlayerEngine {
                 .setLoadControl(ExoUtil.buildLoadControl())
                 .setMediaSourceFactory(new ExoMediaSourceFactory())
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
-                .setHandleAudioBecomingNoisy(true)
+                .setHandleAudioBecomingNoisy(false)
                 .setSkipSilenceEnabled(SpeedSetting.isSkipSilence())
                 .build();
         player.addListener(listener);

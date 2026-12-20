@@ -2,7 +2,7 @@
 
     <!-- Home -->
     <string name="home_vod">Vod</string>
-    <string name="home_live">Live</string>
+    <string name="home_live">TV Live</string>
     <string name="home_search">Search</string>
     <string name="home_keep">Keep</string>
     <string name="home_push">Connect</string>
@@ -19,5 +19,15 @@
     <string name="dialog_action_clear_all">Clear selection</string>
     <string name="dialog_action_grid">Switch to grid</string>
     <string name="dialog_action_list">Switch to list</string>
+
+    <!-- Dialog -->
+    <string name="dialog_delete_record">Delete all records?</string>
+    <string name="dialog_delete_history">All history records will be removed.</string>
+
+    <!-- Setting Custom -->
+    <string-array name="select_home_ui">
+        <item>Simple style</item>
+        <item>TVBox style</item>
+    </string-array>
 
 </resources>

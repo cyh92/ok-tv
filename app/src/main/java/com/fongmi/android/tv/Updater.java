@@ -9,9 +9,9 @@ import androidx.lifecycle.Lifecycle;
 import com.fongmi.android.tv.service.UpdateService;
 import com.fongmi.android.tv.setting.Setting;
 import com.fongmi.android.tv.ui.dialog.UpdateDialog;
+import com.fongmi.android.tv.utils.API2018K;
 import com.fongmi.android.tv.utils.ApkCache;
 import com.fongmi.android.tv.utils.FileUtil;
-import com.fongmi.android.tv.utils.Github;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.RuntimeInstaller;
@@ -24,7 +24,6 @@ import com.github.catvod.utils.Prefers;
 import com.github.catvod.utils.RuntimeModule;
 import com.github.catvod.utils.Task;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.Closeable;
@@ -35,6 +34,9 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+
+import okhttp3.Request;
+import okhttp3.Response;
 
 public class Updater {
 
@@ -132,29 +134,58 @@ public class Updater {
     }
 
     private void checkRelease() {
-        try {
-            String abi = PackageAbi.get().replace('-', '_');
-            String filename = BuildConfig.FLAVOR + "-" + abi + ".apk";
-            JSONObject release = Github.getUpdate(new JSONArray(OkHttp.string(Github.getReleases())), BuildConfig.VERSION_NAME, filename);
-            if (release == null) {
+        API2018K.init(json -> {
+            if (json == null || json.length() == 0) {
                 App.post(() -> checking = false);
                 return;
             }
-            prepareRelease(release, filename);
+            Task.execute(this::prepareRelease);
+        });
+    }
+
+    private void prepareRelease() {
+        try {
+            if (!API2018K.hasUpdate(BuildConfig.VERSION_NAME)) {
+                App.post(() -> checking = false);
+                return;
+            }
+            String name = API2018K.getVersion();
+            String desc = API2018K.getVersionInfo();
+            String abi = PackageAbi.get().replace('-', '_');
+            String url = API2018K.getApk(BuildConfig.FLAVOR + "-" + abi);
+            long size = getContentLength(url);
+            if (size <= 0) throw new IOException("Invalid update size");
+            UpdatePackage update = new UpdatePackage(name, url, size, "");
+            File cached = verifyCachedApk(update);
+            App.post(() -> onReleaseChecked(update, desc, cached));
         } catch (Exception e) {
             e.printStackTrace();
             App.post(() -> checking = false);
         }
     }
 
-    private void prepareRelease(JSONObject release, String filename) throws IOException {
-        String tag = release.optString("tag_name");
-        String name = tag.startsWith("v") ? tag.substring(1) : tag;
-        String desc = Github.getNotes(release.optString("body"), BuildConfig.FLAVOR);
-        JSONObject asset = Github.getAsset(release, filename);
-        UpdatePackage update = new UpdatePackage(name, asset.optString("browser_download_url"), asset.optLong("size"), asset.isNull("digest") ? "" : asset.optString("digest"));
-        File cached = verifyCachedApk(update);
-        App.post(() -> onReleaseChecked(update, desc, cached));
+    private long getContentLength(String url) {
+        try {
+            Request head = new Request.Builder().url(url).head().build();
+            try (Response response = OkHttp.client().newCall(head).execute()) {
+                long length = response.body() != null ? response.body().contentLength() : -1;
+                if (length <= 0) length = Long.parseLong(response.header("Content-Length", "-1"));
+                if (length > 0) return length;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        try {
+            Request range = new Request.Builder().url(url).header("Range", "bytes=0-0").build();
+            try (Response response = OkHttp.client().newCall(range).execute()) {
+                String contentRange = response.header("Content-Range", "");
+                int index = contentRange.lastIndexOf('/');
+                if (index > 0) return Long.parseLong(contentRange.substring(index + 1).trim());
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return -1;
     }
 
     private void onReleaseChecked(UpdatePackage update, String desc, File cached) {

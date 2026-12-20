@@ -42,22 +42,30 @@ public class VodActivity extends BaseActivity implements TypeAdapter.OnClickList
     private final Runnable mSelectPage = this::selectPage;
 
     public static void start(Activity activity, Result result) {
-        start(activity, VodConfig.get().getHome().getKey(), result, true);
+        start(activity, VodConfig.get().getHome().getKey(), result, true, 0);
     }
 
     public static void start(Activity activity, String key, Result result) {
-        start(activity, key, result, false);
+        start(activity, key, result, false, 0);
     }
 
-    private static void start(Activity activity, String key, Result result, boolean home) {
+    public static void start(Activity activity, String key, Result result, int position) {
+        start(activity, key, result, false, position);
+    }
+
+    private static void start(Activity activity, String key, Result result, boolean home, int position) {
         if (result == null || result.getTypes().isEmpty()) return;
         Intent intent = new Intent(activity, VodActivity.class);
         intent.putExtra("key", key);
         intent.putExtra("result", result);
         intent.putExtra("home", home);
+        intent.putExtra("position", Math.max(position, 0));
         activity.startActivity(intent);
     }
 
+    private int getPosition() {
+        return Math.clamp(mAdapter.getItemCount() - 1, 0, getIntent().getIntExtra("position", 0));
+    }
     private String getKey() {
         return getIntent().getStringExtra("key");
     }
@@ -65,7 +73,6 @@ public class VodActivity extends BaseActivity implements TypeAdapter.OnClickList
     private Result getResult() {
         return getIntent().getParcelableExtra("result");
     }
-
     private Class getType() {
         return hasCategories() ? mAdapter.get(mBinding.pager.getCurrentItem()) : null;
     }
@@ -120,6 +127,8 @@ public class VodActivity extends BaseActivity implements TypeAdapter.OnClickList
 
     private void setPager() {
         mBinding.pager.setAdapter(new PageAdapter(getSupportFragmentManager()));
+        mBinding.pager.setCurrentItem(getPosition());
+        mBinding.recycler.setSelectedPosition(getPosition());
     }
 
     private void setViewModel() {
