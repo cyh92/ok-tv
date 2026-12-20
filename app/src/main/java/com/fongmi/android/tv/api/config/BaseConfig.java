@@ -118,9 +118,10 @@ abstract class BaseConfig {
             if (isCanceled(e)) return;
             e.printStackTrace();
             if (taskId.get() != id) return;
-            App.post(() -> {
-                if (taskId.get() == id) callback.error(TextUtils.isEmpty(config.getUrl()) ? "" : Notify.getError(R.string.error_config_get, e));
-            });
+//            App.post(() -> {
+//                if (taskId.get() == id) callback.error(TextUtils.isEmpty(config.getUrl()) ? "" : Notify.getError(R.string.error_config_get, e));
+//            });
+            handleEmptyUrl(config, callback);//扩展
         }
         if (taskId.get() == id) postEvent();
     }
@@ -167,5 +168,9 @@ abstract class BaseConfig {
         } catch (Exception e) {
             return new JsonArray();
         }
+    }
+    protected void handleEmptyUrl(Config config, Callback callback) {
+        if (TextUtils.isEmpty(config.getUrl())) App.post(() -> callback.error(""));
+        else App.post(() -> callback.error(Notify.getError(R.string.error_config_get, null)));
     }
 }
