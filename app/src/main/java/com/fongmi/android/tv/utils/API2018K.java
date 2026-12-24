@@ -141,11 +141,28 @@ public class API2018K {
     }
 
     public static String getDownloadLink() {
-        String downLoadUrl="https://gitee.com/cyh92/ok-tv/releases/download/";
-        String link = cache != null ? cache.optString("tagName") : "";
-        if (!link.endsWith("/") && !link.isEmpty()) link += "/";
-        return downLoadUrl+ link;
+        if (cache == null) {
+            return "";
+        }
+
+        String downloadLink = cache.optString("downloadLink");
+        String tagName = cache.optString("tagName");
+
+        if (!downloadLink.isEmpty() && !downloadLink.endsWith("/")) {
+            downloadLink += "/";
+        }
+
+        while (tagName.startsWith("/")) {
+            tagName = tagName.substring(1);
+        }
+
+        if (!tagName.isEmpty() && !tagName.endsWith("/")) {
+            tagName += "/";
+        }
+
+        return downloadLink + tagName;
     }
+
 
     public static String getApk(String name) {
         return getDownloadLink() + name + ".apk";
